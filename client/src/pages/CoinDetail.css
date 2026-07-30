@@ -1,0 +1,37 @@
+.coin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 28px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.coin-header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.coin-header-left h1 { font-size: 26px; font-weight: 700; }
+.coin-symbol-tag {
+  font-size: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+.coin-header-right { text-align: right; }
+.coin-price { font-size: 32px; font-weight: 800; }
+
+.coin-grid {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .coin-grid { grid-template-columns: 1fr; }
+}
+.coin-side { display: flex; flex-direction: column; gap: 20px; }
+.coin-chart-card { padding: 20px; }

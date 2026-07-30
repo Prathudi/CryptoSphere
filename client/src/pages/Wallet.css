@@ -1,0 +1,39 @@
+.wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 24px;
+}
+
+.wallet-balance-card {
+  text-align: center;
+  padding: 40px 24px;
+}
+
+.wallet-label {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.wallet-balance {
+  font-size: 48px;
+  font-weight: 800;
+  color: var(--primary);
+  margin: 12px 0;
+}
+
+.wallet-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.wallet-section-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 20px;
+}
+
+.wallet-actions {
+  display: flex;
+  gap: 12px;
+}
