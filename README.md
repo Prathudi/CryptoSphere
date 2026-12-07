@@ -63,8 +63,8 @@ These are real engineering questions — and each one has a deliberate answer in
 
 ```bash
 # Clone the repo
-git clone https://github.com/yourusername/cryptosphere.git
-cd cryptosphere
+git clone https://github.com/Prathudi/CryptoSphere.git
+cd CryptoSphere
 
 # Backend
 cd server
