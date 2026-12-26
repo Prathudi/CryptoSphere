@@ -1,13 +1,55 @@
 import axios from 'axios';
 
-// const API = axios.create({ baseURL: 'http://localhost:5000/api' });
-const API = axios.create({ baseURL: 'http://localhost:5000/api' });
+// Set REACT_APP_API_URL in client/.env (local) or in Vercel (production).
+// It must end with /api, e.g. https://your-api.onrender.com/api
+export const API_URL = (process.env.REACT_APP_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+
+const API = axios.create({ baseURL: API_URL });
 
 API.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
+
+// ─── Silent token refresh ────────────────────────────────────────────────────
+// If a request fails with 401 (access token expired, e.g. the tab was asleep),
+// get a new access token with the refresh token and retry the request once.
+let refreshPromise = null;
+
+const refreshAccessToken = () => {
+  if (!refreshPromise) {
+    const refreshToken = localStorage.getItem('refreshToken');
+    if (!refreshToken) return Promise.reject(new Error('No refresh token'));
+    refreshPromise = axios
+      .post(`${API_URL}/auth/refresh`, { refreshToken })
+      .then((res) => {
+        localStorage.setItem('token', res.data.token);
+        return res.data.token;
+      })
+      .finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
+};
+
+API.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const original = error.config;
+    if (error.response?.status === 401 && original && !original._retried && localStorage.getItem('refreshToken')) {
+      original._retried = true;
+      try {
+        const newToken = await refreshAccessToken();
+        original.headers.Authorization = `Bearer ${newToken}`;
+        return API(original);
+      } catch {
+        ['token', 'refreshToken', 'user'].forEach((k) => localStorage.removeItem(k));
+        if (window.location.pathname !== '/login') window.location.href = '/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const registerUser        = (data)       => API.post('/auth/register', data);
 export const loginUser           = (data)       => API.post('/auth/login', data);

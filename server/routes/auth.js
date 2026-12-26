@@ -11,12 +11,15 @@ const generateTokens = (userId) => ({
 });
 
 router.post('/register', [
-  body('username').trim().isLength({ min: 3 }).withMessage('Username must be at least 3 characters'),
-  body('email').isEmail().withMessage('Enter a valid email'),
-  body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+  body('username').isString().trim().isLength({ min: 3, max: 50 }).withMessage('Username must be 3-50 characters'),
+  body('email').isString().trim().toLowerCase().isEmail().withMessage('Enter a valid email'),
+  body('password').isString().isLength({ min: 8, max: 72 }).withMessage('Password must be 8-72 characters'),
 ], async (req, res) => {
   const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  if (!errors.isEmpty()) {
+    // The client shows `message`, so give it the first problem in plain text.
+    return res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+  }
 
   const { username, email, password } = req.body;
   const client = await pool.connect();
@@ -32,6 +35,7 @@ router.post('/register', [
       [username, email, hash]
     );
     const user = result.rows[0];
+    // Wallet starts at 10,000 (column default); log it as the first deposit.
     await client.query('INSERT INTO wallets (user_id) VALUES ($1)', [user.id]);
     await client.query(
       'INSERT INTO transactions (user_id, type, total) VALUES ($1, $2, $3)',
@@ -42,8 +46,11 @@ router.post('/register', [
     const tokens = generateTokens(user.id);
     res.status(201).json({ ...tokens, user });
   } catch (err) {
-    await client.query('ROLLBACK');
-    console.error(err);
+    await client.query('ROLLBACK').catch(() => {});
+    if (err.code === '23505') { // two sign-ups with the same email at the same moment
+      return res.status(400).json({ message: 'Email already registered' });
+    }
+    console.error('Register failed:', err.message);
     res.status(500).json({ message: 'Server error' });
   } finally {
     client.release();
@@ -51,7 +58,10 @@ router.post('/register', [
 });
 
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const email    = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
+
   try {
     const result = await pool.query('SELECT * FROM users WHERE email=$1', [email]);
     if (result.rows.length === 0) return res.status(400).json({ message: 'Invalid email or password' });
@@ -62,16 +72,19 @@ router.post('/login', async (req, res) => {
 
     const tokens = generateTokens(user.id);
     res.json({ ...tokens, user: { id: user.id, username: user.username, email: user.email } });
-  } catch {
+  } catch (err) {
+    console.error('Login failed:', err.message);
     res.status(500).json({ message: 'Server error' });
   }
 });
 
 router.post('/refresh', (req, res) => {
   const { refreshToken } = req.body;
-  if (!refreshToken) return res.status(401).json({ message: 'No refresh token provided' });
+  if (!refreshToken || typeof refreshToken !== 'string') {
+    return res.status(401).json({ message: 'No refresh token provided' });
+  }
   try {
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
     const token   = jwt.sign({ id: decoded.id }, process.env.JWT_SECRET, { expiresIn: '15m' });
     res.json({ token });
   } catch {

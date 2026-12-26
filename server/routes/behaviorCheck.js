@@ -81,8 +81,8 @@ const rules = {
   revengeTrading: (transactions) => {
     const recentLoss = transactions.find(t => {
       const hrs = (Date.now() - new Date(t.created_at)) / (1000 * 60 * 60);
-      return t.type === 'sell' && hrs <= 2 &&
-        parseFloat(t.total) < parseFloat(t.price) * parseFloat(t.quantity);
+      // realized_pnl is stored on every sell: (sell price - avg buy price) * quantity.
+      return t.type === 'sell' && hrs <= 2 && parseFloat(t.realized_pnl) < 0;
     });
     if (!recentLoss) return null;
     const hoursAgo = ((Date.now() - new Date(recentLoss.created_at)) / (1000 * 60 * 60)).toFixed(1);
@@ -133,21 +133,34 @@ router.post('/check', protect, async (req, res) => {
       change24h,
       portfolioValue,
       coinCurrentValue,
-      avgBuyPrice,
     } = req.body;
+
+    // These numbers only drive the warning text, but still make sure they are sane.
+    if (!['buy', 'sell'].includes(tradeType) ||
+        !Number.isFinite(Number(quantity)) || Number(quantity) <= 0 ||
+        !Number.isFinite(Number(currentPrice)) || Number(currentPrice) <= 0) {
+      return res.status(400).json({ message: 'Invalid trade details' });
+    }
 
     const txResult = await pool.query(
       'SELECT * FROM transactions WHERE user_id=$1 ORDER BY created_at DESC',
       [req.user.id]
     );
     const transactions = txResult.rows;
-    const tradeTotal   = quantity * currentPrice;
+    const tradeTotal   = Number(quantity) * Number(currentPrice);
+
+    // The average buy price comes from the database, not from the browser.
+    const holding = await pool.query(
+      'SELECT avg_buy_price FROM portfolios WHERE user_id=$1 AND coin_id=$2',
+      [req.user.id, coinId]
+    );
+    const avgBuyPrice = holding.rows.length ? parseFloat(holding.rows[0].avg_buy_price) : null;
 
     const triggered = [
       rules.panicSell(tradeType, coinId, avgBuyPrice || currentPrice, currentPrice, transactions),
-      rules.fomoBuy(tradeType, change24h || 0),
+      rules.fomoBuy(tradeType, Number(change24h) || 0),
       rules.overtrading(transactions),
-      rules.concentration(tradeType, coinId, tradeTotal, portfolioValue || 0, coinCurrentValue || 0),
+      rules.concentration(tradeType, coinId, tradeTotal, Number(portfolioValue) || 0, Number(coinCurrentValue) || 0),
       rules.revengeTrading(transactions),
     ].filter(Boolean);
 

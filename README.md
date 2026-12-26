@@ -68,17 +68,34 @@ cd CryptoSphere
 
 # Backend
 cd server
-cp .env.example .env      # add your DB credentials and JWT secrets
+cp .env.example .env      # set DATABASE_URL and two different JWT secrets (see comments in the file)
 npm install
 npm run dev               # runs on port 5000
 
 # Frontend
 cd ../client
+cp .env.example .env      # REACT_APP_API_URL=http://localhost:5000/api
 npm install
 npm start                 # runs on port 3000
 ```
 
-Create a PostgreSQL database named `cryptosphere` and run `server/db/schema.sql` to set up the tables.
+Create a PostgreSQL database (local, or a free one on [Neon](https://neon.tech)) and run `server/db/schema.sql` against it to create the tables.
+
+> **Note:** CryptoSphere is a simulation for learning and portfolio purposes. It uses virtual money only and is not financial advice.
+
+---
+
+## Deployment
+
+| Part | Service | Notes |
+| ---- | ------- | ----- |
+| Database | Neon (PostgreSQL) | Run `server/db/schema.sql` once |
+| Backend (`server/`) | Render (Web Service) | Build `npm install`, start `npm start`, health check `/health` |
+| Frontend (`client/`) | Vercel | Set `REACT_APP_API_URL` to the Render URL + `/api` |
+
+Required backend environment variables: `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `NODE_ENV=production`, `CLIENT_URL` (the Vercel URL). See `server/.env.example`.
+
+The free tiers sleep when idle, so the first request after a quiet period can take 30-60 seconds.
 
 ---
 
@@ -106,7 +123,6 @@ The user is never blocked. They can always proceed. The goal is one moment of re
 
 ## Future Scope
 
-- Deploy to production (Render + Vercel + Neon)
 - Real-time price updates via WebSockets
 - Portfolio allocation chart
 - Email notifications for triggered price alerts

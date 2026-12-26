@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
+import { API_URL } from '../services/api';
 
 const AuthContext = createContext();
 
@@ -26,7 +27,7 @@ export const AuthProvider = ({ children }) => {
       try {
         const refreshToken = localStorage.getItem('refreshToken');
         if (!refreshToken) return;
-        const res = await axios.post('http://localhost:5000/api/auth/refresh', { refreshToken });
+        const res = await axios.post(`${API_URL}/auth/refresh`, { refreshToken });
         const newToken = res.data.token;
         setToken(newToken);
         localStorage.setItem('token', newToken);

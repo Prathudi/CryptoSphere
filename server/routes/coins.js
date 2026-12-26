@@ -1,49 +1,42 @@
-const express   = require('express');
-const router    = express.Router();
-const axios     = require('axios');
-const NodeCache = require('node-cache');
+const express = require('express');
+const router  = express.Router();
+const cg      = require('../services/coingecko');
 
-const cache = new NodeCache({ stdTTL: 60 });
-const CG    = 'https://api.coingecko.com/api/v3';
+const upstreamError = (res, err, fallbackMessage) => {
+  if (err.response && err.response.status === 404) {
+    return res.status(404).json({ message: 'Coin not found' });
+  }
+  if (err.response && err.response.status === 429) {
+    return res.status(429).json({ message: 'Market data is rate-limited. Please try again in a minute.' });
+  }
+  return res.status(502).json({ message: fallbackMessage });
+};
 
 router.get('/markets', async (req, res) => {
-  if (cache.has('markets')) return res.json(cache.get('markets'));
   try {
-    const { data } = await axios.get(`${CG}/coins/markets`, {
-      params: { vs_currency: 'usd', order: 'market_cap_desc', per_page: 100, page: 1, sparkline: false }
-    });
-    cache.set('markets', data);
-    res.json(data);
-  } catch {
-    res.status(500).json({ message: 'Failed to fetch market data' });
+    res.json(await cg.getMarkets());
+  } catch (err) {
+    upstreamError(res, err, 'Failed to fetch market data');
   }
 });
 
 router.get('/:id', async (req, res) => {
-  const key = `coin_${req.params.id}`;
-  if (cache.has(key)) return res.json(cache.get(key));
+  if (!cg.isValidCoinId(req.params.id)) return res.status(400).json({ message: 'Invalid coin id' });
   try {
-    const { data } = await axios.get(`${CG}/coins/${req.params.id}`, {
-      params: { localization: false, tickers: false, community_data: false }
-    });
-    cache.set(key, data);
-    res.json(data);
-  } catch {
-    res.status(500).json({ message: 'Failed to fetch coin data' });
+    res.json(await cg.getCoin(req.params.id));
+  } catch (err) {
+    upstreamError(res, err, 'Failed to fetch coin data');
   }
 });
 
 router.get('/:id/history', async (req, res) => {
-  const key = `history_${req.params.id}_${req.query.days || 7}`;
-  if (cache.has(key)) return res.json(cache.get(key));
+  if (!cg.isValidCoinId(req.params.id)) return res.status(400).json({ message: 'Invalid coin id' });
+  const days = String(req.query.days || '7');
+  if (!cg.VALID_DAYS.includes(days)) return res.status(400).json({ message: 'Invalid days value' });
   try {
-    const { data } = await axios.get(`${CG}/coins/${req.params.id}/market_chart`, {
-      params: { vs_currency: 'usd', days: req.query.days || 7 }
-    });
-    cache.set(key, data);
-    res.json(data);
-  } catch {
-    res.status(500).json({ message: 'Failed to fetch history' });
+    res.json(await cg.getHistory(req.params.id, days));
+  } catch (err) {
+    upstreamError(res, err, 'Failed to fetch history');
   }
 });
 
